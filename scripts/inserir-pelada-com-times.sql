@@ -20,6 +20,8 @@ DECLARE
   -- ===================== PREENCHA AQUI =====================
   v_data     date := '2026-12-13';          -- dia em que a pelada aconteceu (AAAA-MM-DD)
   v_duracao  int  := 10;                    -- minutos de cada partida (1 a 90)
+  v_primeiro_e_referencia boolean := true;  -- true: o 1º nome de cada time é a referência ("Time de Fulano")
+                                            -- false: referência = maior nota, como no sorteio do app
   v_times    jsonb := '[
     ["Jogador Á", "Jogador 02", "Jogador 03", "Jogador 04", "Jogador 05"],
     ["Jogador 06", "Jogador 07", "Jogador 08", "Jogador 09", "Jogador 10"],
@@ -119,7 +121,8 @@ BEGIN
   v_arquivo   := format('partidas/pelada_%s_%s.json', v_numero, gen_random_uuid());
   v_criada_em := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 
-  -- Times no formato que o botão "Sortear times" grava. Referência = maior nota (desempate pelo nome).
+  -- Times no formato que o botão "Sortear times" grava.
+  -- Referência: o 1º da lista, ou a maior nota (desempate pelo nome), conforme v_primeiro_e_referencia.
   SELECT jsonb_build_object('teams', jsonb_agg(time_obj ORDER BY time_n), 'matches', '[]'::jsonb) INTO v_json
   FROM (
     SELECT e.time_n, jsonb_build_object(
@@ -127,7 +130,8 @@ BEGIN
       'name', 'Time ' || e.time_n,
       'playerIds', jsonb_agg(e.id ORDER BY e.pos),
       'leaderId', (SELECT e2.id FROM _escalados e2 JOIN _ranking r2 ON r2.id = e2.id
-                   WHERE e2.time_n = e.time_n ORDER BY r2.estrelas DESC, r2.nome LIMIT 1)
+                   WHERE e2.time_n = e.time_n
+                   ORDER BY CASE WHEN v_primeiro_e_referencia THEN e2.pos END, r2.estrelas DESC, r2.nome LIMIT 1)
     ) AS time_obj
     FROM _escalados e GROUP BY e.time_n
   ) t;
